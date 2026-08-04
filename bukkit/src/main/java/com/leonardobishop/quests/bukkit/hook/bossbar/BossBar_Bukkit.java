@@ -5,11 +5,14 @@ import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.RemovalListener;
 import com.leonardobishop.quests.bukkit.BukkitQuestsPlugin;
 import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
 import org.bukkit.boss.BossBar;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collections;
@@ -21,6 +24,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 public class BossBar_Bukkit implements QuestsBossBar {
+
+    private static final NamespacedKey QUEST_BOSSBARS_ENABLED_KEY =
+            new NamespacedKey("minespot", "quest_bossbars_enabled");
 
     private final BukkitQuestsPlugin plugin;
     private final RemovalListener<String, BossBar> removalListener;
@@ -63,7 +69,17 @@ public class BossBar_Bukkit implements QuestsBossBar {
 
     @Override
     public void sendBossBar(Player player, String questId, String title, int time, float progress) {
+        if (!areQuestBossBarsEnabled(player)) {
+            removeBossBars(player);
+            return;
+        }
+
         plugin.getScheduler().runTaskAsynchronously(() -> {
+            if (!areQuestBossBarsEnabled(player)) {
+                removeBossBars(player);
+                return;
+            }
+
             Cache<String, BossBar> questBarCache = playerQuestBarCache.asMap()
                     .computeIfAbsent(player, k -> {
                         //noinspection CodeBlock2Expr (for readability)
@@ -129,7 +145,40 @@ public class BossBar_Bukkit implements QuestsBossBar {
                 bar.setStyle(style);
             }
 
-            plugin.getScheduler().runTask(() -> bar.addPlayer(player));
+            plugin.getScheduler().runTask(() -> {
+                if (!areQuestBossBarsEnabled(player)) {
+                    removeBossBars(player);
+                    return;
+                }
+
+                bar.addPlayer(player);
+            });
+        });
+    }
+
+    private boolean areQuestBossBarsEnabled(Player player) {
+        PersistentDataContainer data = player.getPersistentDataContainer();
+        Byte value = data.get(QUEST_BOSSBARS_ENABLED_KEY, PersistentDataType.BYTE);
+
+        return value == null || value == 1;
+    }
+
+    private void removeBossBars(Player player) {
+        Cache<String, BossBar> questBarCache = playerQuestBarCache.getIfPresent(player);
+
+        if (questBarCache == null) {
+            return;
+        }
+
+        playerQuestBarCache.invalidate(player);
+
+        plugin.getScheduler().runTask(() -> {
+            for (BossBar bossBar : questBarCache.asMap().values()) {
+                bossBar.removePlayer(player);
+            }
+
+            questBarCache.invalidateAll();
+            questBarCache.cleanUp();
         });
     }
 
