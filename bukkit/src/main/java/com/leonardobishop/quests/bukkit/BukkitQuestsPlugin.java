@@ -195,6 +195,7 @@ public class BukkitQuestsPlugin extends JavaPlugin implements Quests {
     private Version serverVersion;
     private QuestManager questManager;
     private TaskTypeManager taskTypeManager;
+    private SmeltingTaskType smeltingTaskType;
     private QPlayerManager qPlayerManager;
     private QuestController questController;
     private BukkitQuestCompleter questCompleter;
@@ -247,6 +248,12 @@ public class BukkitQuestsPlugin extends JavaPlugin implements Quests {
     @Override
     public @NotNull TaskTypeManager getTaskTypeManager() {
         return taskTypeManager;
+    }
+
+    public void recordSmelting(Player player, ItemStack item, int amount, String mode) {
+        if (smeltingTaskType != null) {
+            smeltingTaskType.recordSmelting(player, item, amount, mode);
+        }
     }
 
     @Override
@@ -470,7 +477,8 @@ public class BukkitQuestsPlugin extends JavaPlugin implements Quests {
             taskTypeManager.registerTaskType(new PositionTaskType(this));
             taskTypeManager.registerTaskType(new ProjectilelaunchingTaskType(this));
             taskTypeManager.registerTaskType(new ShearingTaskType(this));
-            taskTypeManager.registerTaskType(new SmeltingTaskType(this));
+            this.smeltingTaskType = new SmeltingTaskType(this);
+            taskTypeManager.registerTaskType(this.smeltingTaskType);
             taskTypeManager.registerTaskType(new TamingTaskType(this));
             taskTypeManager.registerTaskType(new WalkingTaskType(this));
 

@@ -57,22 +57,20 @@ public final class SmeltingTaskType extends BukkitTaskType {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent event) {
-        //noinspection DuplicatedCode
         if (!(event.getInventory() instanceof FurnaceInventory) || event.getRawSlot() != 2
                 || (event.getCurrentItem() == null || event.getCurrentItem().getType() == Material.AIR)
                 || event.getAction() == InventoryAction.NOTHING
-                || event.getAction() == InventoryAction.COLLECT_TO_CURSOR && event.getClick() == ClickType.DOUBLE_CLICK && (event.getCursor() != null && event.getCursor().getType() != Material.AIR) && ((event.getCursor().getAmount() + event.getCurrentItem().getAmount() > event.getCursor().getMaxStackSize()) || !event.getCursor().isSimilar(event.getCurrentItem())) // https://github.com/LMBishop/Quests/issues/754 (does not apply to crafting items lol)
-                || event.getAction() == InventoryAction.HOTBAR_MOVE_AND_READD && event.getClick() == ClickType.NUMBER_KEY && !plugin.getVersionSpecificHandler().isHotbarMoveAndReaddSupported() // https://discord.com/channels/211910297810632704/510553623022010371/1011035743331819550
-                || event.getAction() == InventoryAction.DROP_ONE_SLOT && event.getClick() == ClickType.DROP && (event.getCursor() != null && event.getCursor().getType() != Material.AIR) // https://github.com/LMBishop/Quests/issues/430
-                || event.getAction() == InventoryAction.DROP_ALL_SLOT && event.getClick() == ClickType.CONTROL_DROP && (event.getCursor() != null && event.getCursor().getType() != Material.AIR) // https://github.com/LMBishop/Quests/issues/430
-                || event.getAction() == InventoryAction.UNKNOWN && event.getClick() == ClickType.UNKNOWN // for better ViaVersion support
+                || event.getAction() == InventoryAction.COLLECT_TO_CURSOR && event.getClick() == ClickType.DOUBLE_CLICK && (event.getCursor() != null && event.getCursor().getType() != Material.AIR) && ((event.getCursor().getAmount() + event.getCurrentItem().getAmount() > event.getCursor().getMaxStackSize()) || !event.getCursor().isSimilar(event.getCurrentItem()))
+                || event.getAction() == InventoryAction.HOTBAR_MOVE_AND_READD && event.getClick() == ClickType.NUMBER_KEY && !plugin.getVersionSpecificHandler().isHotbarMoveAndReaddSupported()
+                || event.getAction() == InventoryAction.DROP_ONE_SLOT && event.getClick() == ClickType.DROP && (event.getCursor() != null && event.getCursor().getType() != Material.AIR)
+                || event.getAction() == InventoryAction.DROP_ALL_SLOT && event.getClick() == ClickType.CONTROL_DROP && (event.getCursor() != null && event.getCursor().getType() != Material.AIR)
+                || event.getAction() == InventoryAction.UNKNOWN && event.getClick() == ClickType.UNKNOWN
                 || !(event.getWhoClicked() instanceof Player player)
                 || plugin.getVersionSpecificHandler().isOffHandSwap(event.getClick()) && !plugin.getVersionSpecificHandler().isOffHandEmpty(player)) {
             return;
         }
 
         ItemStack item = event.getCurrentItem();
-
         int eventAmount;
         if (event.getAction() == InventoryAction.DROP_ONE_SLOT) {
             eventAmount = 1;
@@ -80,7 +78,7 @@ public final class SmeltingTaskType extends BukkitTaskType {
             eventAmount = IntMath.divide(item.getAmount(), 2, RoundingMode.CEILING);
         } else {
             eventAmount = item.getAmount();
-            if (event.isShiftClick() && event.getClick() != ClickType.CONTROL_DROP) { // https://github.com/LMBishop/Quests/issues/317
+            if (event.isShiftClick() && event.getClick() != ClickType.CONTROL_DROP) {
                 eventAmount = Math.min(eventAmount, plugin.getVersionSpecificHandler().getAvailableSpace(player, item));
                 if (eventAmount == 0) {
                     return;
@@ -88,26 +86,33 @@ public final class SmeltingTaskType extends BukkitTaskType {
             }
         }
 
+        recordSmelting(player, item, eventAmount, inventoryTypeNames.get(event.getInventory().getType()));
+    }
+
+    public void recordSmelting(Player player, ItemStack item, int amount, String mode) {
+        if (item == null || item.getType().isAir() || amount <= 0) {
+            return;
+        }
+
         QPlayer qPlayer = plugin.getPlayerManager().getPlayer(player.getUniqueId());
         if (qPlayer == null) {
             return;
         }
 
-        final InventoryType inventoryType = event.getInventory().getType();
-        final String inventoryTypeName = inventoryTypeNames.get(inventoryType);
+        String inventoryTypeName = mode == null ? "furnace" : mode.toLowerCase(Locale.ROOT);
 
         for (TaskUtils.PendingTask pendingTask : TaskUtils.getApplicableTasks(player, qPlayer, this, TaskConstraintSet.ALL)) {
             Quest quest = pendingTask.quest();
             Task task = pendingTask.task();
             TaskProgress taskProgress = pendingTask.taskProgress();
 
-            String mode = (String) task.getConfigValue("mode");
-            if (mode != null && !inventoryTypeName.equals(mode)) {
-                super.debug("Specific mode is required, but the actual mode '" + inventoryType + "' does not match, continuing...", quest.getId(), task.getId(), player.getUniqueId());
+            String requiredMode = (String) task.getConfigValue("mode");
+            if (requiredMode != null && !inventoryTypeName.equals(requiredMode)) {
+                super.debug("Specific mode is required, but the actual mode '" + inventoryTypeName + "' does not match, continuing...", quest.getId(), task.getId(), player.getUniqueId());
                 continue;
             }
 
-            super.debug("Player smelted " + eventAmount + " of " + item.getType(), quest.getId(), task.getId(), player.getUniqueId());
+            super.debug("Player smelted " + amount + " of " + item.getType(), quest.getId(), task.getId(), player.getUniqueId());
 
             if (task.hasConfigKey("item")) {
                 QuestItem qi;
@@ -124,18 +129,17 @@ public final class SmeltingTaskType extends BukkitTaskType {
                 }
             }
 
-            int progress = TaskUtils.incrementIntegerTaskProgress(taskProgress, eventAmount);
-            super.debug("Updating task progress (now " + (progress + eventAmount) + ")", quest.getId(), task.getId(), player.getUniqueId());
+            int progress = TaskUtils.incrementIntegerTaskProgress(taskProgress, amount);
+            super.debug("Updating task progress (now " + progress + ")", quest.getId(), task.getId(), player.getUniqueId());
 
-            int amount = (int) task.getConfigValue("amount");
-
-            if ((int) taskProgress.getProgress() >= amount) {
+            int requiredAmount = (int) task.getConfigValue("amount");
+            if ((int) taskProgress.getProgress() >= requiredAmount) {
                 super.debug("Marking task as complete", quest.getId(), task.getId(), player.getUniqueId());
-                taskProgress.setProgress(amount);
+                taskProgress.setProgress(requiredAmount);
                 taskProgress.setCompleted(true);
             }
 
-            TaskUtils.sendTrackAdvancement(player, quest, task, pendingTask, amount);
+            TaskUtils.sendTrackAdvancement(player, quest, task, pendingTask, requiredAmount);
         }
     }
 
