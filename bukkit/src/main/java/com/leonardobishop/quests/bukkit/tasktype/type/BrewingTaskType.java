@@ -22,6 +22,8 @@ import org.bukkit.inventory.BrewerInventory;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.PotionMeta;
+import org.bukkit.potion.PotionType;
 
 import java.util.HashMap;
 import java.util.List;
@@ -34,7 +36,7 @@ public final class BrewingTaskType extends BukkitTaskType {
     private final Table<String, String, QuestItem> fixedQuestItemCache = HashBasedTable.create();
 
     public BrewingTaskType(BukkitQuestsPlugin plugin) {
-        super("brewing", TaskUtils.TASK_ATTRIBUTION_STRING, "Brew a potion using specific ingredient.");
+        super("brewing", TaskUtils.TASK_ATTRIBUTION_STRING, "Brew a potion using a specific ingredient or potion type.");
         this.plugin = plugin;
 
         super.addConfigValidator(TaskUtils.useRequiredConfigValidator(this, "amount"));
@@ -42,6 +44,7 @@ public final class BrewingTaskType extends BukkitTaskType {
         super.addConfigValidator(TaskUtils.useItemStackConfigValidator(this, "ingredient"));
         super.addConfigValidator(TaskUtils.useIntegerConfigValidator(this, "data"));
         super.addConfigValidator(TaskUtils.useBooleanConfigValidator(this, "exact-match"));
+        super.addConfigValidator(TaskUtils.useEnumConfigValidator(this, PotionType.class, "potion", null, false));
     }
 
     @Override
@@ -61,13 +64,18 @@ public final class BrewingTaskType extends BukkitTaskType {
             return;
         }
 
-        brewingStands.put(inventory.getLocation(), event.getPlayer().getUniqueId());
+        final Location location = inventory.getLocation();
+        if (location == null) {
+            return;
+        }
+
+        brewingStands.put(location, event.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBrew(BrewEvent event) {
-        UUID uuid;
-        if ((uuid = brewingStands.get(event.getBlock().getLocation())) == null) {
+        UUID uuid = brewingStands.get(event.getBlock().getLocation());
+        if (uuid == null) {
             return;
         }
 
@@ -85,37 +93,48 @@ public final class BrewingTaskType extends BukkitTaskType {
         final ItemStack[] contents = event.getContents().getContents();
         final List<ItemStack> results = event.getResults();
 
-        int eventAmount = 0;
-        for (int i = 0; i < results.size(); i++) {
-            if (contents[i] != null && !contents[i].isSimilar(results.get(i))) {
-                eventAmount++;
-            }
-        }
-
         for (TaskUtils.PendingTask pendingTask : TaskUtils.getApplicableTasks(player, qPlayer, this, TaskConstraintSet.ALL)) {
             Quest quest = pendingTask.quest();
             Task task = pendingTask.task();
             TaskProgress taskProgress = pendingTask.taskProgress();
 
             if (task.hasConfigKey("ingredient")) {
-                QuestItem qi;
-                if ((qi = fixedQuestItemCache.get(quest.getId(), task.getId())) == null) {
-                    QuestItem fetchedItem = TaskUtils.getConfigQuestItem(task, "ingredient", "data");
-                    fixedQuestItemCache.put(quest.getId(), task.getId(), fetchedItem);
-                    qi = fetchedItem;
+                QuestItem questItem = fixedQuestItemCache.get(quest.getId(), task.getId());
+
+                if (questItem == null) {
+                    questItem = TaskUtils.getConfigQuestItem(task, "ingredient", "data");
+                    fixedQuestItemCache.put(quest.getId(), task.getId(), questItem);
                 }
 
-                super.debug("Player brewed " + eventAmount + " potions" + (ingredient != null ? " using " + ingredient.getType() : ""), quest.getId(), task.getId(), player.getUniqueId());
-
                 boolean exactMatch = TaskUtils.getConfigBoolean(task, "exact-match", true);
-                if (!qi.compareItemStack(ingredient, exactMatch)) {
+                if (!questItem.compareItemStack(ingredient, exactMatch)) {
                     super.debug("Ingredient does not match, continuing...", quest.getId(), task.getId(), player.getUniqueId());
                     continue;
                 }
             }
 
+            PotionType requiredPotionType = null;
+            if (task.hasConfigKey("potion")) {
+                requiredPotionType = PotionType.valueOf(task.getConfigValue("potion").toString());
+            }
+
+            int eventAmount = countMatchingResults(contents, results, requiredPotionType);
+
+            super.debug(
+                    "Player brewed " + eventAmount + " matching potions"
+                            + (ingredient != null ? " using " + ingredient.getType() : "")
+                            + (requiredPotionType != null ? " for potion type " + requiredPotionType : ""),
+                    quest.getId(),
+                    task.getId(),
+                    player.getUniqueId()
+            );
+
+            if (eventAmount <= 0) {
+                continue;
+            }
+
             int progress = TaskUtils.incrementIntegerTaskProgress(taskProgress, eventAmount);
-            super.debug("Updating task progress (now " + (progress + eventAmount) + ")", quest.getId(), task.getId(), player.getUniqueId());
+            super.debug("Updating task progress (now " + progress + ")", quest.getId(), task.getId(), player.getUniqueId());
 
             int amount = (int) task.getConfigValue("amount");
 
@@ -127,5 +146,39 @@ public final class BrewingTaskType extends BukkitTaskType {
 
             TaskUtils.sendTrackAdvancement(player, quest, task, pendingTask, amount);
         }
+    }
+
+    private int countMatchingResults(ItemStack[] contents, List<ItemStack> results, PotionType requiredPotionType) {
+        int eventAmount = 0;
+        int resultSlots = Math.min(3, results.size());
+
+        for (int i = 0; i < resultSlots; i++) {
+            ItemStack previousItem = i < contents.length ? contents[i] : null;
+            ItemStack resultItem = results.get(i);
+
+            if (resultItem == null) {
+                continue;
+            }
+
+            if (previousItem != null && previousItem.isSimilar(resultItem)) {
+                continue;
+            }
+
+            if (requiredPotionType != null && !isPotionType(resultItem, requiredPotionType)) {
+                continue;
+            }
+
+            eventAmount += resultItem.getAmount();
+        }
+
+        return eventAmount;
+    }
+
+    private boolean isPotionType(ItemStack itemStack, PotionType requiredPotionType) {
+        if (!(itemStack.getItemMeta() instanceof PotionMeta potionMeta)) {
+            return false;
+        }
+
+        return potionMeta.getBasePotionType() == requiredPotionType;
     }
 }
