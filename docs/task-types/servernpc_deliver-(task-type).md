@@ -27,6 +27,7 @@ Deliver a set of items to a ServerNPC NPC.
 | `npc-name`                   | The name of the NPC to deliver to.                               | String                 | No       | \-      | Mutually exclusive with `npc-id`.                                                                                                                                                                                                                                            |
 | `npc-id`                     | The id of the NPC to deliver to.                                 | String                 | No       | \-      | Mutually exclusive with `npc-name`.                                                                                                                                                                                                                                          |
 | `worlds`                     | Worlds which should count towards the progress.                  | List of world names    | No       | \-      | \-                                                                                                                                                                                                                                                                           |
+| `ignored-worlds`             | Worlds which should not count towards the progress.              | List of world names    | No       | \-      | \-                                                                                                                                                                                                                                                                           |
 
 ## Examples
 
@@ -57,7 +58,7 @@ beef:
      - "&7This is a special type of beef"
   amount: 8                             # amount of item needed
   remove-items-when-complete: false     # (OPTIONAL) take the items away from the player on completion - default: false
-  accept-partial-completion: false      # (OPTIONAL) allow partial deliveries - default: false
+  allow-partial-completion: false       # (OPTIONAL) allow partial deliveries - default: false
   worlds:                               # (OPTIONAL) restrict to certain worlds
    - "world"
 ```
@@ -73,7 +74,7 @@ beef:
     quest-item: "special_beef"
   amount: 8                             # amount of item needed
   remove-items-when-complete: false     # (OPTIONAL) take the items away from the player on completion - default: false
-  accept-partial-completion: false      # (OPTIONAL) allow partial deliveries - default: false
+  allow-partial-completion: false       # (OPTIONAL) allow partial deliveries - default: false
   worlds:                               # (OPTIONAL) restrict to certain worlds
    - "world"
 ```

@@ -3,6 +3,8 @@ package com.leonardobishop.quests.bukkit.hook.versionspecific;
 import com.leonardobishop.quests.common.versioning.Version;
 import org.bukkit.Material;
 import org.bukkit.block.Biome;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Horse;
@@ -96,6 +98,11 @@ public class VersionSpecificHandler_V1_8 implements VersionSpecificHandler {
     @Override
     public boolean isPlayerOnZombieHorse(Player player) {
         return player.getVehicle() instanceof Horse horse && horse.getVariant() == Horse.Variant.UNDEAD_HORSE;
+    }
+
+    @Override
+    public boolean isPlayerOnZombieNautilus(Player player) {
+        return false;
     }
 
     @Override
@@ -242,5 +249,15 @@ public class VersionSpecificHandler_V1_8 implements VersionSpecificHandler {
     @Override
     public String getBiomeKey(Biome biome) {
         return biome.name();
+    }
+
+    @Override
+    public @Nullable ItemStack getAbstractArrowItem(Entity entity) {
+        return null;
+    }
+
+    @Override
+    public BlockState getStateNoSnapshot(Block block) {
+        return block.getState();
     }
 }

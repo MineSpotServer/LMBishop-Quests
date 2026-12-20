@@ -25,6 +25,7 @@ Change a set amount of blocks.
 | `check-coreprotect-time`   | How long ago (in seconds) the plugin should check with CoreProtect whether a block was placed. | Integer                       | No       | 3600    | Used with `check-coreprotect`.                                                                                                                                                                                                                                                                                          |
 | `check-playerblocktracker` | Whether the plugin should query PlayerBlockTracker if a block has been recently placed.        | Boolean                       | No       | false   | This requires the PlayerBlockTracker plugin.                                                                                                                                                                                                                                                                            |
 | `worlds`                   | Worlds which should count towards the progress.                                                | List of world names           | No       | \-      | \-                                                                                                                                                                                                                                                                                                                      |
+| `ignored-worlds`           | Worlds which should not count towards the progress.                                            | List of world names           | No       | \-      | \-                                                                                                                                                                                                                                                                                                                      |
 
 ## Examples
 
@@ -32,8 +33,8 @@ Strip 15 acacia logs:
 
 ``` yaml
 acacia_stripping:
-  type: "blockfertilizing"
+  type: "blockchanging"
   amount: 15                            # amount of blocks to be changed
   from: "ACACIA_LOG"                    # name of from block
-  block: "STRIPPED_ACACIA_LOG"          # name of to block
+  to: "STRIPPED_ACACIA_LOG"          # name of to block
 ```
